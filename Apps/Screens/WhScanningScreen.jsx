@@ -228,7 +228,7 @@ const WhScanningScreen = ({ navigation }) => {
         // console.error("Error fetching warehouse:", error);
       });
   };
-  
+
   if (hasCameraPermission === null) {
     return <Text>Requesting for camera permission</Text>;
   }

@@ -119,7 +119,7 @@ const RackScanningScreen = ({ route, navigation }) => {
   const [type, setType] = useState(Camera.Constants.Type.back);
   const [flash, setFlash] = useState(Camera.Constants.FlashMode.off);
   const [scanned, setScanned] = useState(false);
-  const [options, setOptions] = useState("qr");
+  const [options, setOptions] = useState("s");
   const cameraRef = useRef(null);
   const opacity = useSharedValue(0);
   const offset = useSharedValue(-30);

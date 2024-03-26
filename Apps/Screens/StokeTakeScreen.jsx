@@ -9,6 +9,7 @@ import {
   Platform,
   ActivityIndicator,
   Image,
+  Dimensions,
 } from "react-native";
 import { useFonts } from "expo-font";
 import { getStatusBarHeight } from "react-native-status-bar-height";
@@ -21,6 +22,7 @@ import { faWarehouse } from "@fortawesome/free-solid-svg-icons/faWarehouse";
 import { faLayerGroup } from "@fortawesome/free-solid-svg-icons/faLayerGroup";
 import { Camera, useCameraDevices } from "expo-camera";
 import * as MediaLibrary from "expo-media-library";
+import { faTriangleExclamation } from "@fortawesome/free-solid-svg-icons/faTriangleExclamation";
 import { BASE_URL } from "../config";
 import { useIsFocused } from "@react-navigation/native";
 import {
@@ -30,6 +32,14 @@ import {
 import axios from "axios";
 import { BarCodeScanner } from "expo-barcode-scanner";
 import { AuthContext } from "../context/AuthContext";
+import Animated, {
+  useSharedValue,
+  useAnimatedStyle,
+  withTiming,
+  withRepeat,
+  withSpring,
+  Easing,
+} from "react-native-reanimated";
 const StockTakeScreen = ({ route, navigation }) => {
   const [loaded] = useFonts({
     poppinsBold: require("../../assets/fonts/Poppins-Bold.ttf"),
@@ -39,8 +49,11 @@ const StockTakeScreen = ({ route, navigation }) => {
     return null;
   }
   const [stocks, setStocks] = useState([]);
-  console.log(stocks);
-  const [scannedQrCode, addScannedQrCode] = useState([]);
+  const { width: screenWidth, height: screenHeight } = Dimensions.get("window");
+  const leftOfErrorBox = (screenWidth - 300) / 2;
+  const opacity = useSharedValue(0);
+  const opacity2 = useSharedValue(0.1);
+  const offset = useSharedValue(-30);
   const loadingBoxHeight = 60;
   const loadingBoxWidth = 60;
   const isFocused = useIsFocused();
@@ -53,16 +66,30 @@ const StockTakeScreen = ({ route, navigation }) => {
   const [type, setType] = useState(Camera.Constants.Type.back);
   const [flash, setFlash] = useState(Camera.Constants.FlashMode.off);
   const [scanned, setScanned] = useState(false);
+  const [error, setError] = useState({ status: false, message: "" });
   const timeoutIDRef = useRef(null);
   const [invalidQrCode, setInvalidQrCode] = useState(false);
+  const [newData, setNewData] = useState([]);
+
+  let tempStocks = [];
+
   useEffect(() => {
+    opacity2.value = withRepeat(
+      withTiming(1, { duration: 1000, easing: Easing.linear }),
+      -1,
+      true
+    );
     (async () => {
       MediaLibrary.requestPermissionsAsync();
       const cameraStatus = await Camera.requestCameraPermissionsAsync();
       setHasCameraPermission(cameraStatus.status === "granted");
     })();
   }, []);
-  console.log(warehouse);
+
+  const animatedStyles = useAnimatedStyle(() => ({
+    opacity: opacity2.value,
+  }));
+
   const back = () => {
     navigation.goBack();
   };
@@ -72,17 +99,22 @@ const StockTakeScreen = ({ route, navigation }) => {
 
   const barCodeScanned = ({ boundingBox, data }) => {
     if (!scanned) {
+      setScanned(true);
       const { origin, size } = boundingBox;
       console.log(data);
-      addScannedQrCode((prevData) => [...prevData, data]);
-      console.log("scanned qrcode is" + scannedQrcode);
-      // fetchData(data);
+      fetchData(data);
       setScreen("D");
-      // setScanned(true);
     }
   };
 
   const fetchData = (qrCode) => {
+    clearTimeout(timeoutIDRef.current);
+    opacity.value = 0;
+    offset.value = -30;
+    setError({
+      status: false,
+      message: "",
+    });
     axios
       .get(`${BASE_URL}/stock`, {
         headers: {
@@ -97,19 +129,95 @@ const StockTakeScreen = ({ route, navigation }) => {
       .then((response) => {
         let data = response.data;
         console.log(data);
-        data.forEach((value) => {
-          console.log("value is" + JSON.stringify(value));
-          setStocks((prevData) => [...prevData, value]);
+        let currentStocks = [...stocks];
+        let updatedStocks = currentStocks.map((item) => {
+          if (item.newValue > 0) {
+            return {
+              name: item.name,
+              stockCode: item.stockCode,
+              quantity: item.quantity,
+              newValue: 0,
+            };
+          } else {
+            return item;
+          }
         });
-        console.log("stock is " + stocks);
+        console.log("currentStock is" + updatedStocks);
+        // console.log("data is" + JSON.stringify(response.data));
+        let updatedData = [];
+        data.forEach((value) => {
+          const existingIndex = updatedData.findIndex(
+            (item) => item.stockCode === value.stockCode
+          );
+          if (existingIndex !== -1) {
+            // If the stockCode already exists, update the quantity
+            updatedData[existingIndex].quantity += value.quantity;
+          } else {
+            newItem = { ...value, newValue: 0 };
+            updatedData.push(newItem);
+          }
+        });
+        let dataToUpdate = [];
+        let totalQuantity,
+          newValue = 0;
+        updatedData.forEach((value) => {
+          const existingIndex = updatedStocks.findIndex(
+            (item) => item.stockCode === value.stockCode
+          );
+          if (existingIndex != -1) {
+            newValue = value.quantity;
+            totalQuantity = newValue + updatedStocks[existingIndex].quantity;
+            dataToUpdate = [
+              {
+                name: updatedStocks[existingIndex].name,
+                stockCode: updatedStocks[existingIndex].stockCode,
+                quantity: totalQuantity,
+                newValue: newValue,
+              },
+              ...dataToUpdate,
+            ];
+          } else {
+            updatedStocks = [{ ...value, newValue: 0 }, ...updatedStocks];
+          }
+        });
+        updatedStocks = updatedStocks.filter(
+          (item) =>
+            !dataToUpdate.some(
+              (updatedItem) => updatedItem.stockCode === item.stockCode
+            )
+        );
+        updatedStocks = [...dataToUpdate, ...updatedStocks];
+        console.log("updateData" + JSON.stringify(updatedData));
+        setStocks(updatedStocks);
         setScanned(false);
-        // setTimeout(() => {
-        //   console.log("current stock is" + stocks);
-        // }, 2000);
       })
       .catch((error) => {
-        setScanned(false);
         console.error(error);
+        setScanned(false);
+        if (error.response.data.message == "duplicate value") {
+          setError({
+            status: true,
+            message: "DUPLICATE QR CODE",
+          });
+        } else if (error.response.data.message == "invalid qr code") {
+          setError({
+            status: true,
+            message: "INVALID QR CODE",
+          });
+        }
+        opacity.value = withTiming(1, { duration: 1500 });
+        offset.value = withTiming(20, { duration: 1500 });
+        timeoutIDRef.current = setTimeout(() => {
+          console.log("running timeout");
+          opacity.value = withTiming(0, { duration: 1500 });
+          offset.value = withTiming(-30, { duration: 1500 });
+          setTimeout(() => {
+            setError({
+              status: false,
+              message: "",
+            });
+          }, 1500); // Wait for the animation to finish before setting invalidQrCode to false
+        }, 3000);
       });
   };
   const [zoom, setZoom] = useState(0);
@@ -143,7 +251,7 @@ const StockTakeScreen = ({ route, navigation }) => {
                   display: "flex",
                   alignItems: "center",
                   justifyContent: "center",
-                  backgroundColor: "rgba(255,255,255,.5)",
+                  backgroundColor: "rgba(255,255,255,.8)",
                   borderRadius: 15,
                   width: loadingBoxWidth,
                   height: loadingBoxHeight,
@@ -159,6 +267,26 @@ const StockTakeScreen = ({ route, navigation }) => {
                 Retrieving
               </Text>
             </View>
+          )}
+          {error.status == true && (
+            <Animated.View
+              style={[
+                styles.errorBox,
+                {
+                  top: headerHeight,
+                  left: leftOfErrorBox,
+                  opacity,
+                  transform: [{ translateY: offset }],
+                },
+              ]}
+            >
+              <FontAwesomeIcon
+                icon={faTriangleExclamation}
+                color={"#DC143c"}
+                size={18}
+              />
+              <Text style={styles.errorText}>{error.message}</Text>
+            </Animated.View>
           )}
           <View style={[styles.header, { height: headerHeight }]}>
             <View style={styles.headerCont}>
@@ -241,12 +369,25 @@ const StockTakeScreen = ({ route, navigation }) => {
               {stocks.map((item, index) => {
                 return (
                   <View key={index} style={styles.stockContainer}>
-                    <Image
-                      source={require("../../assets/Images/stock.png")}
-                      style={{ objectFit: "contain", width: 50, height: 50 }}
-                    ></Image>
-                    <Text style={styles.stockText1}>{item.stockCode}</Text>
-                    <Text style={styles.stockText2}>{item.quantity} NOS</Text>
+                    <View style={[styles.stockContCol1, styles.stockContCol]}>
+                      <Image
+                        source={require("../../assets/Images/stock.png")}
+                        style={{ objectFit: "contain", width: 50, height: 50 }}
+                      ></Image>
+                    </View>
+                    <View style={[styles.stockContCol2, styles.stockContCol]}>
+                      <Text style={styles.stockText1}>{item.name}</Text>
+                    </View>
+                    <View style={[styles.stockContCol3, styles.stockContCol]}>
+                      <Text style={styles.stockText2}>{item.quantity} NOS</Text>
+                      {item.newValue > 0 && (
+                        <Animated.Text
+                          style={[styles.increaseIndicator, animatedStyles]}
+                        >
+                          +{item.newValue}
+                        </Animated.Text>
+                      )}
+                    </View>
                   </View>
                 );
               })}
@@ -405,24 +546,72 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     gap: 10,
-    backgroundColor: "rgba(0,0,0,.5)",
+    backgroundColor: "rgba(0,0,0,.6)",
   },
   stockContainer: {
     backgroundColor: "#fff",
     padding: 20,
     borderRadius: 10,
     flexDirection: "row",
-    alignItems: "center",
+    // alignItems: "center",
     gap: 20,
   },
   stockText2: {
     fontFamily: "poppinsBold",
     display: "flex",
   },
+
+  errorBox: {
+    position: "absolute",
+    display: "flex",
+    flexDirection: "row",
+    gap: 20,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "#fff",
+    width: 300,
+    height: 50,
+    borderRadius: 20,
+    zIndex: 100,
+    shadowColor: "#000000",
+    shadowOffset: {
+      width: 0,
+      height: 3,
+    },
+    shadowOpacity: 0.18,
+    shadowRadius: 4.59,
+    elevation: 5,
+  },
+  errorText: {
+    fontFamily: "poppinsBold",
+    marginTop: 4,
+    color: "#DC143c",
+  },
+  stockContCol: {
+    justifyContent: "center",
+  },
+  stockContCol2: {
+    flex: 5,
+  },
+  stockContCol1: {
+    alignItems: "center",
+  },
   stockText1: {
     fontFamily: "poppins",
-    flex: 1,
-    flexWrap: "wrap",
+  },
+  stockContCol3: {
+    alignItems: "center",
+    flex: 3,
+    position: "relative",
+  },
+  increaseIndicator: {
+    color: "green",
+    fontSize: 10,
+    position: "absolute",
+    top: 0,
+    right: 0,
+    fontFamily: "poppinsBold",
+    opacity: 0.3,
   },
 });
 export default StockTakeScreen;
