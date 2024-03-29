@@ -175,6 +175,7 @@ const WhScanningScreen = ({ navigation }) => {
   };
 
   const fetchWarehouse = (qrCode) => {
+    console.log("qrcode" + qrCode);
     console.log(timeoutIDRef.current);
     setInvalidQrCode(false);
     clearTimeout(timeoutIDRef.current);
@@ -194,7 +195,7 @@ const WhScanningScreen = ({ navigation }) => {
           console.log("scanned is false");
         }, 1000);
 
-        if (response.data.racks) {
+        if (response.data.racks.length) {
           navigation.navigate("RackScanning", {
             warehouse: [
               response.data.warehouse.WhID,
@@ -203,7 +204,10 @@ const WhScanningScreen = ({ navigation }) => {
             racks: response.data.racks,
           });
         } else {
-          navigation.navigate("StokeTake");
+          navigation.navigate("StokeTake", {
+            warehouse: response.data.warehouse.WhID,
+            racks: null,
+          });
         }
       })
       .catch((error) => {

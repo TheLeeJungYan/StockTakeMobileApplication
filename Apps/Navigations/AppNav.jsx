@@ -29,7 +29,7 @@ const AppNav = () => {
     <NavigationContainer>
       <Stack.Navigator
         screenOptions={{
-          headerShown: false, // Hide the header bar for all screens
+          headerShown: false,
         }}
         screenListeners={{
           state: async (e) => {

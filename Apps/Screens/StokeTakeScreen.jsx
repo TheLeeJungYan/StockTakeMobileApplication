@@ -10,7 +10,12 @@ import {
   ActivityIndicator,
   Image,
   Dimensions,
+  TextInput,
+  FlatList,
+  Keyboard,
+  TouchableWithoutFeedback,
 } from "react-native";
+import LottieView from "lottie-react-native";
 import { useFonts } from "expo-font";
 import { getStatusBarHeight } from "react-native-status-bar-height";
 import { initialWindowMetrics } from "react-native-safe-area-context";
@@ -18,6 +23,8 @@ import { FontAwesomeIcon } from "@fortawesome/react-native-fontawesome";
 import { faChevronLeft } from "@fortawesome/free-solid-svg-icons/faChevronLeft";
 import { faXmark } from "@fortawesome/free-solid-svg-icons/faXmark";
 import { faQrcode } from "@fortawesome/free-solid-svg-icons/faQrcode";
+import { faMagnifyingGlass } from "@fortawesome/free-solid-svg-icons/faMagnifyingGlass";
+import { faFile } from "@fortawesome/free-solid-svg-icons/faFile";
 import { faWarehouse } from "@fortawesome/free-solid-svg-icons/faWarehouse";
 import { faLayerGroup } from "@fortawesome/free-solid-svg-icons/faLayerGroup";
 import { Camera, useCameraDevices } from "expo-camera";
@@ -40,6 +47,8 @@ import Animated, {
   withSpring,
   Easing,
 } from "react-native-reanimated";
+import ListItem from "../Components/ListItem";
+
 const StockTakeScreen = ({ route, navigation }) => {
   const [loaded] = useFonts({
     poppinsBold: require("../../assets/fonts/Poppins-Bold.ttf"),
@@ -61,6 +70,7 @@ const StockTakeScreen = ({ route, navigation }) => {
   const headerHeight = heightOfStatusBar + 50;
   const { warehouse, rack } = route.params;
   const [screen, setScreen] = useState("D");
+  const tempScreen = useRef("D");
   const { userToken } = useContext(AuthContext);
   const [hasCameraPermission, setHasCameraPermission] = useState(null);
   const [type, setType] = useState(Camera.Constants.Type.back);
@@ -68,10 +78,32 @@ const StockTakeScreen = ({ route, navigation }) => {
   const [scanned, setScanned] = useState(false);
   const [error, setError] = useState({ status: false, message: "" });
   const timeoutIDRef = useRef(null);
-  const [invalidQrCode, setInvalidQrCode] = useState(false);
-  const [newData, setNewData] = useState([]);
-
-  let tempStocks = [];
+  const [searchValue, setSearchValue] = useState("");
+  const [items, setItems] = useState([]);
+  const [searchBarError, setSearchBarError] = useState(false);
+  // const [selectedListItemId, setSelectedListItemId] = useState(0);
+  const [stkCode, setStkCode] = useState(null);
+  const [quantity, setQuantity] = useState(null);
+  const [isLoading, setIsLoading] = useState(false);
+  const [empty, setEmpty] = useState(false);
+  const searchBarInput = useRef(null);
+  useEffect(() => {
+    navigation.addListener("beforeRemove", (e) => {
+      if (tempScreen.current != "D") {
+        searchBarInput.current.blur();
+        console.log("remove");
+        e.preventDefault();
+        tempScreen.current = "D";
+        setScreen("D");
+        setItems([]);
+        setStkCode(null);
+        setQuantity(null);
+        setSearchValue(null);
+        setEmpty(false);
+        // console.log("" + tempScreen.current);
+      }
+    });
+  }, [navigation]);
 
   useEffect(() => {
     opacity2.value = withRepeat(
@@ -90,10 +122,84 @@ const StockTakeScreen = ({ route, navigation }) => {
     opacity: opacity2.value,
   }));
 
+  const renderItem = ({ item }) => {
+    return (
+      <ListItem
+        item={item}
+        onPress={() => {
+          console.log(item);
+          setStkCode(item.STK_CODE);
+        }}
+      ></ListItem>
+    );
+  };
+  const handleInput = (text) => {
+    const value = text.nativeEvent.text;
+    setSearchValue(value);
+    setSearchBarError(false);
+  };
+  // const handleKeyboard = () => {
+  //   console.log(Keyboard.isVisible());
+  //   if (!Keyboard.isVisible()) {
+  //     searchBarInput.current.focus();
+  //   } else {
+  //     searchBarInput.current.blur();
+  //     searchBarInput.current.focus();
+  //   }
+  // };
+  const handleSearchBtn = () => {
+    console.log("searchValue" + searchValue);
+    if (!searchValue) {
+      console.log("search value is empty");
+      setSearchBarError(true);
+      return;
+    }
+
+    Keyboard.dismiss();
+    setIsLoading(true);
+    getStockName(searchValue);
+  };
+
+  useEffect(() => {
+    console.log("items is" + stkCode);
+  }, [stkCode]);
+
+  const getStockName = (name) => {
+    console.log("stockName:" + name);
+    axios
+      .get(`${BASE_URL}/getStocks`, {
+        headers: {
+          Authorization: `Bearer ${userToken}`, // Replace 'your_token_here' with your actual token
+        },
+        params: {
+          value: name,
+        },
+      })
+      .then((response) => {
+        setIsLoading(false);
+        let items = Object.values(response.data);
+        if (items.length > 0) {
+          if (empty) {
+            setEmpty(false);
+          }
+        } else {
+          setEmpty(true);
+        }
+        setItems(Object.values(response.data));
+      })
+      .catch((error) => console.error(error));
+  };
+
   const back = () => {
     navigation.goBack();
   };
   const close = () => {
+    setStkCode(null);
+    setQuantity(null);
+    setSearchValue(null);
+    setItems([]);
+    tempScreen.current = "D";
+    setEmpty(false);
     setScreen("D");
   };
 
@@ -102,12 +208,13 @@ const StockTakeScreen = ({ route, navigation }) => {
       setScanned(true);
       const { origin, size } = boundingBox;
       console.log(data);
-      fetchData(data);
+      fetchData(data, 0);
       setScreen("D");
     }
   };
 
-  const fetchData = (qrCode) => {
+  const fetchData = (qrCode, quantity) => {
+    console.log("qrcode is" + qrCode);
     clearTimeout(timeoutIDRef.current);
     opacity.value = 0;
     offset.value = -30;
@@ -116,16 +223,20 @@ const StockTakeScreen = ({ route, navigation }) => {
       message: "",
     });
     axios
-      .get(`${BASE_URL}/stock`, {
-        headers: {
-          Authorization: `Bearer ${userToken}`, // Replace 'your_token_here' with your actual token
-        },
-        params: {
+      .post(
+        `${BASE_URL}/stock`,
+        {
           qrCode: qrCode,
           warehouse: warehouse,
           rack: rack,
+          quantity: parseInt(quantity),
         },
-      })
+        {
+          headers: {
+            Authorization: `Bearer ${userToken}`, // Place the Authorization header here
+          },
+        }
+      )
       .then((response) => {
         let data = response.data;
         console.log(data);
@@ -166,12 +277,14 @@ const StockTakeScreen = ({ route, navigation }) => {
           );
           if (existingIndex != -1) {
             newValue = value.quantity;
-            totalQuantity = newValue + updatedStocks[existingIndex].quantity;
+            totalQuantity =
+              parseInt(newValue) +
+              parseInt(updatedStocks[existingIndex].quantity);
             dataToUpdate = [
               {
                 name: updatedStocks[existingIndex].name,
                 stockCode: updatedStocks[existingIndex].stockCode,
-                quantity: totalQuantity,
+                quantity: parseInt(totalQuantity),
                 newValue: newValue,
               },
               ...dataToUpdate,
@@ -192,7 +305,7 @@ const StockTakeScreen = ({ route, navigation }) => {
         setScanned(false);
       })
       .catch((error) => {
-        console.error(error);
+        // console.error(error);
         setScanned(false);
         if (error.response.data.message == "duplicate value") {
           setError({
@@ -240,6 +353,26 @@ const StockTakeScreen = ({ route, navigation }) => {
   if (hasCameraPermission === false) {
     return <Text>No access to camera</Text>;
   }
+  const manualSubmit = () => {
+    if (!quantity) {
+      alert("QUANTITY IS EMPTY!");
+      return;
+    }
+
+    if (parseInt(quantity) < 1) {
+      alert("QUANTITY CANNOT BE SMALLER THAN 1!");
+      return;
+    }
+    setStkCode(null);
+    setQuantity(null);
+    setSearchValue(null);
+    setItems([]);
+    fetchData(stkCode, quantity);
+    setScanned(true);
+    setScreen("D");
+    console.log(!quantity);
+  };
+
   return (
     <SafeAreaView style={{ flex: 1, position: "relative" }}>
       {screen == "D" ? (
@@ -298,6 +431,22 @@ const StockTakeScreen = ({ route, navigation }) => {
                 />
               </TouchableOpacity>
               <Text style={styles.title}>stock take</Text>
+              <TouchableOpacity
+                onPress={() => {
+                  setScreen("C");
+                  tempScreen.current = "C";
+                }}
+              >
+                <FontAwesomeIcon icon={faQrcode} color={"#7FD1AE"} size={25} />
+              </TouchableOpacity>
+              <TouchableOpacity
+                onPress={() => {
+                  setScreen("F");
+                  tempScreen.current = "F";
+                }}
+              >
+                <FontAwesomeIcon icon={faFile} color={"#81F3FF"} size={25} />
+              </TouchableOpacity>
             </View>
           </View>
           <ScrollView
@@ -337,32 +486,36 @@ const StockTakeScreen = ({ route, navigation }) => {
                   </Text>
                 </View>
               </View>
-              <View style={styles.col}>
-                <Text style={styles.dtTitle}>Rack</Text>
-                <View
-                  style={[
-                    styles.dtRow,
-                    {
-                      backgroundColor: "rgba(127, 240, 255,.2)",
-                      borderRadius: 10,
-                    },
-                  ]}
-                >
+              {rack && (
+                <View style={styles.col}>
+                  <Text style={styles.dtTitle}>Rack</Text>
                   <View
                     style={[
-                      styles.iconBox,
-                      { backgroundColor: "rgba(127, 240, 255,.2)" },
+                      styles.dtRow,
+                      {
+                        backgroundColor: "rgba(127, 240, 255,.2)",
+                        borderRadius: 10,
+                      },
                     ]}
                   >
-                    <FontAwesomeIcon
-                      icon={faLayerGroup}
-                      color={"#7FF0FF"}
-                      size={25}
-                    />
+                    <View
+                      style={[
+                        styles.iconBox,
+                        { backgroundColor: "rgba(127, 240, 255,.2)" },
+                      ]}
+                    >
+                      <FontAwesomeIcon
+                        icon={faLayerGroup}
+                        color={"#7FF0FF"}
+                        size={25}
+                      />
+                    </View>
+                    <Text style={[styles.dtText, { color: "#555" }]}>
+                      {rack}
+                    </Text>
                   </View>
-                  <Text style={[styles.dtText, { color: "#555" }]}>{rack}</Text>
                 </View>
-              </View>
+              )}
             </View>
             <Text style={styles.subtitle}>STOCK TAKE HISTORY</Text>
             <View style={{ marginTop: 30, gap: 10 }}>
@@ -393,23 +546,10 @@ const StockTakeScreen = ({ route, navigation }) => {
               })}
             </View>
           </ScrollView>
-          <View style={styles.qrBtnCont}>
-            <TouchableOpacity
-              style={[
-                styles.qrBtn,
-                Platform.OS == "ios" ? styles.shadowProp : styles.shadowProp2,
-              ]}
-              onPress={() => {
-                setScreen("C");
-              }}
-            >
-              <FontAwesomeIcon icon={faQrcode} color={"#fff"} size={25} />
-            </TouchableOpacity>
-          </View>
         </>
       ) : (
         <>
-          <GestureHandlerRootView style={{ flex: 1 }}>
+          <GestureHandlerRootView style={{ flex: 1, position: "relative" }}>
             <View style={[styles.header, { height: headerHeight }]}>
               <View style={styles.headerCont}>
                 <TouchableOpacity onPress={close}>
@@ -418,21 +558,199 @@ const StockTakeScreen = ({ route, navigation }) => {
                 <Text style={styles.title}>stock take</Text>
               </View>
             </View>
-            <PinchGestureHandler onGestureEvent={pinch}>
-              {isFocused && (
-                <Camera
-                  style={styles.camera}
-                  type={type}
-                  flashMode={flash}
-                  ratio={"16:9"}
-                  barCodeScannerSettings={{
-                    barCodeTypes: [BarCodeScanner.Constants.BarCodeType.qr],
+            {screen == "C" ? (
+              <PinchGestureHandler onGestureEvent={pinch}>
+                {isFocused && (
+                  <Camera
+                    style={styles.camera}
+                    type={type}
+                    flashMode={flash}
+                    ratio={"16:9"}
+                    barCodeScannerSettings={{
+                      barCodeTypes: [BarCodeScanner.Constants.BarCodeType.qr],
+                    }}
+                    zoom={zoom}
+                    onBarCodeScanned={!scanned && barCodeScanned}
+                  ></Camera>
+                )}
+              </PinchGestureHandler>
+            ) : stkCode == null ? (
+              <>
+                {isLoading && (
+                  <View style={styles.loadingContainer}>
+                    <View
+                      style={{
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "center",
+                        backgroundColor: "rgba(255,255,255,.8)",
+                        borderRadius: 15,
+                        width: loadingBoxWidth,
+                        height: loadingBoxHeight,
+                      }}
+                    >
+                      <ActivityIndicator
+                        size="large"
+                        color="#0099FA"
+                        style={styles.indicator}
+                      />
+                    </View>
+                    <Text style={{ color: "white", fontFamily: "poppins" }}>
+                      Retrieving
+                    </Text>
+                  </View>
+                )}
+                <View
+                  style={{
+                    flex: 1,
+                    paddingVertical: 20,
+                    paddingHorizontal: 20,
                   }}
-                  zoom={zoom}
-                  onBarCodeScanned={!scanned && barCodeScanned}
-                ></Camera>
-              )}
-            </PinchGestureHandler>
+                >
+                  <Text
+                    style={{
+                      marginBottom: 5,
+                      marginLeft: 5,
+                      color: "gray",
+                      fontFamily: "poppins",
+                      fontSize: 12,
+                    }}
+                  >
+                    search products
+                  </Text>
+                  <TouchableWithoutFeedback>
+                    <View
+                      style={[
+                        styles.searchContainer,
+                        searchBarError && styles.errorTextInput,
+                      ]}
+                    >
+                      <View style={{ padding: 10 }}>
+                        <FontAwesomeIcon
+                          icon={faMagnifyingGlass}
+                          color={"#d3d3d3"}
+                          size={12}
+                        />
+                      </View>
+                      <TextInput
+                        placeholder={"search"}
+                        style={styles.textInput}
+                        placeholderTextColor={"#d3d3d3"}
+                        onChange={handleInput}
+                        value={searchValue}
+                        keyboardType="ascii-capable"
+                        ref={searchBarInput}
+                        autoFocus
+                      ></TextInput>
+                    </View>
+                  </TouchableWithoutFeedback>
+                  {searchBarError && (
+                    <Text style={styles.errorText2}>
+                      Search value is required
+                    </Text>
+                  )}
+                  <View style={styles.btnContainer}>
+                    <TouchableOpacity
+                      style={styles.searchBtn}
+                      onPress={handleSearchBtn}
+                    >
+                      <Text
+                        style={{ color: "#fff", fontFamily: "poppinsBold" }}
+                      >
+                        Search
+                      </Text>
+                      <FontAwesomeIcon
+                        icon={faMagnifyingGlass}
+                        color={"#fff"}
+                        size={15}
+                        style={{ marginTop: -2 }}
+                      />
+                    </TouchableOpacity>
+                  </View>
+                  {empty ? (
+                    <View
+                      style={{
+                        flex: 1,
+                        alignItems: "center",
+                        justifyContent: "center",
+                      }}
+                    >
+                      <LottieView
+                        source={require("../../assets/Images/noData.json")}
+                        autoPlay
+                        loop
+                        style={{ height: 100, width: 100 }}
+                      />
+                      <Text style={{ fontFamily: "poppins", color: "#555" }}>
+                        NO PRODUCTS FOUND
+                      </Text>
+                    </View>
+                  ) : (
+                    <FlatList
+                      data={items}
+                      renderItem={renderItem}
+                      keyExtractor={(item) => item.id}
+                      extraData={stkCode}
+                    ></FlatList>
+                  )}
+                </View>
+              </>
+            ) : (
+              <View
+                style={{
+                  flex: 1,
+                  paddingVertical: 20,
+                  paddingHorizontal: 20,
+                  alignItems: "center",
+                }}
+              >
+                <View style={{ width: "100%" }}>
+                  <Text
+                    style={{
+                      marginBottom: 5,
+                      marginLeft: 5,
+                      color: "gray",
+                      fontFamily: "poppins",
+                      fontSize: 12,
+                    }}
+                  >
+                    STOCK CODE
+                  </Text>
+                  <Text style={{ marginLeft: 5, fontFamily: "poppins" }}>
+                    {stkCode}
+                  </Text>
+
+                  <Text
+                    style={{
+                      marginBottom: 5,
+                      marginTop: 30,
+                      marginLeft: 5,
+                      color: "gray",
+                      fontFamily: "poppins",
+                      fontSize: 12,
+                    }}
+                  >
+                    QUANTITY (NOS)
+                  </Text>
+                </View>
+                <TextInput
+                  style={[styles.textInput2, { width: "100%" }]}
+                  onChangeText={(text) => {
+                    setQuantity(text.replace(/[^0-9]/g, ""));
+                  }}
+                  value={quantity}
+                  keyboardType="number-pad"
+                ></TextInput>
+                <TouchableOpacity
+                  style={styles.uploadBtn}
+                  onPress={manualSubmit}
+                >
+                  <Text style={{ color: "#fff", fontFamily: "poppins" }}>
+                    SUBMIT
+                  </Text>
+                </TouchableOpacity>
+              </View>
+            )}
           </GestureHandlerRootView>
         </>
       )}
@@ -446,6 +764,31 @@ const styles = StyleSheet.create({
     shadowOffset: { width: -2, height: 4 },
     shadowOpacity: 0.2,
     shadowRadius: 3,
+  },
+  searchContainer: {
+    backgroundColor: "#fff",
+    borderRadius: 10,
+    flexDirection: "row",
+    alignItems: "center",
+    elevation: 3,
+  },
+  textInput: {
+    // backgroundColor: "#fff",
+    // paddingHorizontal: 20,
+    paddingRight: 10,
+    paddingVertical: 10,
+    flex: 1,
+    // borderRadius: 10,
+  },
+  textInput2: {
+    backgroundColor: "#fff",
+    borderRadius: 10,
+    elevation: 1,
+    padding: 10,
+  },
+  errorTextInput: {
+    borderWidth: 1,
+    borderColor: "#DC143c",
   },
   shadowProp2: {
     shadowColor: "#000000",
@@ -489,7 +832,7 @@ const styles = StyleSheet.create({
   },
   headerCont: {
     flexDirection: "row",
-    gap: 30,
+    gap: 20,
     alignItems: "center",
   },
   dt: {
@@ -587,6 +930,13 @@ const styles = StyleSheet.create({
     marginTop: 4,
     color: "#DC143c",
   },
+  errorText2: {
+    fontFamily: "poppins",
+    marginTop: 4,
+    fontSize: 10,
+    marginLeft: 5,
+    color: "#DC143c",
+  },
   stockContCol: {
     justifyContent: "center",
   },
@@ -612,6 +962,42 @@ const styles = StyleSheet.create({
     right: 0,
     fontFamily: "poppinsBold",
     opacity: 0.3,
+  },
+  listItems: {
+    paddingHorizontal: 20,
+    paddingVertical: 12,
+  },
+  border: {
+    borderTopWidth: 1,
+    borderColor: "#efefef",
+  },
+  uploadBtn: {
+    backgroundColor: "#0099FA",
+    elevation: 1,
+    marginTop: 50,
+    width: 100,
+    height: 50,
+    borderRadius: 20,
+    marginLeft: "auto",
+    marginRight: "auto",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  btnContainer: {
+    width: "100%",
+    alignItems: "flex-end",
+    marginTop: 10,
+    marginBottom: 5,
+  },
+  searchBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    paddingVertical: 10,
+    paddingHorizontal: 30,
+    borderRadius: 10,
+    backgroundColor: "#0099FA",
+    elevation: 5,
   },
 });
 export default StockTakeScreen;

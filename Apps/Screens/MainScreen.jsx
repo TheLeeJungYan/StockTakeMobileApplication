@@ -98,7 +98,7 @@ const styles = StyleSheet.create({
   },
   name: {
     fontFamily: "poppinsBold",
-    fontSize: 18,
+    fontSize: 14,
   },
   btn: {
     marginLeft: "auto",
