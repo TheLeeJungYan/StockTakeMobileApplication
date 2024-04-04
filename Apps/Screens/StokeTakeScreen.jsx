@@ -25,6 +25,7 @@ import { faXmark } from "@fortawesome/free-solid-svg-icons/faXmark";
 import { faQrcode } from "@fortawesome/free-solid-svg-icons/faQrcode";
 import { faMagnifyingGlass } from "@fortawesome/free-solid-svg-icons/faMagnifyingGlass";
 import { faFile } from "@fortawesome/free-solid-svg-icons/faFile";
+import { faLightbulb } from "@fortawesome/free-solid-svg-icons/faLightbulb";
 import { faWarehouse } from "@fortawesome/free-solid-svg-icons/faWarehouse";
 import { faLayerGroup } from "@fortawesome/free-solid-svg-icons/faLayerGroup";
 import { Camera, useCameraDevices } from "expo-camera";
@@ -48,7 +49,6 @@ import Animated, {
   Easing,
 } from "react-native-reanimated";
 import ListItem from "../Components/ListItem";
-
 const StockTakeScreen = ({ route, navigation }) => {
   const [loaded] = useFonts({
     poppinsBold: require("../../assets/fonts/Poppins-Bold.ttf"),
@@ -57,6 +57,7 @@ const StockTakeScreen = ({ route, navigation }) => {
   if (!loaded) {
     return null;
   }
+
   const [stocks, setStocks] = useState([]);
   const { width: screenWidth, height: screenHeight } = Dimensions.get("window");
   const leftOfErrorBox = (screenWidth - 300) / 2;
@@ -71,7 +72,7 @@ const StockTakeScreen = ({ route, navigation }) => {
   const { warehouse, rack } = route.params;
   const [screen, setScreen] = useState("D");
   const tempScreen = useRef("D");
-  const { userToken } = useContext(AuthContext);
+  const { userToken, logout } = useContext(AuthContext);
   const [hasCameraPermission, setHasCameraPermission] = useState(null);
   const [type, setType] = useState(Camera.Constants.Type.back);
   const [flash, setFlash] = useState(Camera.Constants.FlashMode.off);
@@ -86,11 +87,11 @@ const StockTakeScreen = ({ route, navigation }) => {
   const [quantity, setQuantity] = useState(null);
   const [isLoading, setIsLoading] = useState(false);
   const [empty, setEmpty] = useState(false);
-  const searchBarInput = useRef(null);
+  // const searchBarInput = useRef(null);
   useEffect(() => {
     navigation.addListener("beforeRemove", (e) => {
       if (tempScreen.current != "D") {
-        searchBarInput.current.blur();
+        // searchBarInput.current.blur();
         console.log("remove");
         e.preventDefault();
         tempScreen.current = "D";
@@ -127,7 +128,7 @@ const StockTakeScreen = ({ route, navigation }) => {
       <ListItem
         item={item}
         onPress={() => {
-          console.log(item);
+          // console.log(item);
           setStkCode(item.STK_CODE);
         }}
       ></ListItem>
@@ -138,19 +139,11 @@ const StockTakeScreen = ({ route, navigation }) => {
     setSearchValue(value);
     setSearchBarError(false);
   };
-  // const handleKeyboard = () => {
-  //   console.log(Keyboard.isVisible());
-  //   if (!Keyboard.isVisible()) {
-  //     searchBarInput.current.focus();
-  //   } else {
-  //     searchBarInput.current.blur();
-  //     searchBarInput.current.focus();
-  //   }
-  // };
+
   const handleSearchBtn = () => {
-    console.log("searchValue" + searchValue);
+    // console.log("searchValue" + searchValue);
     if (!searchValue) {
-      console.log("search value is empty");
+      // console.log("search value is empty");
       setSearchBarError(true);
       return;
     }
@@ -160,12 +153,8 @@ const StockTakeScreen = ({ route, navigation }) => {
     getStockName(searchValue);
   };
 
-  useEffect(() => {
-    console.log("items is" + stkCode);
-  }, [stkCode]);
-
   const getStockName = (name) => {
-    console.log("stockName:" + name);
+    // console.log("stockName:" + name);
     axios
       .get(`${BASE_URL}/getStocks`, {
         headers: {
@@ -187,7 +176,12 @@ const StockTakeScreen = ({ route, navigation }) => {
         }
         setItems(Object.values(response.data));
       })
-      .catch((error) => console.error(error));
+      .catch((error) => {
+        if (error.response.status == 401) {
+          logout();
+        }
+        console.error(error);
+      });
   };
 
   const back = () => {
@@ -207,7 +201,7 @@ const StockTakeScreen = ({ route, navigation }) => {
     if (!scanned) {
       setScanned(true);
       const { origin, size } = boundingBox;
-      console.log(data);
+      // console.log(data);
       fetchData(data, 0);
       setScreen("D");
     }
@@ -262,7 +256,9 @@ const StockTakeScreen = ({ route, navigation }) => {
           );
           if (existingIndex !== -1) {
             // If the stockCode already exists, update the quantity
-            updatedData[existingIndex].quantity += value.quantity;
+            updatedData[existingIndex].quantity =
+              parseInt(updatedData[existingIndex].quantity) +
+              parseInt(value.quantity);
           } else {
             newItem = { ...value, newValue: 0 };
             updatedData.push(newItem);
@@ -305,7 +301,10 @@ const StockTakeScreen = ({ route, navigation }) => {
         setScanned(false);
       })
       .catch((error) => {
-        // console.error(error);
+        if (error.response.status == 401) {
+          logout();
+        }
+        console.log(error.response.status);
         setScanned(false);
         if (error.response.data.message == "duplicate value") {
           setError({
@@ -571,7 +570,25 @@ const StockTakeScreen = ({ route, navigation }) => {
                     }}
                     zoom={zoom}
                     onBarCodeScanned={!scanned && barCodeScanned}
-                  ></Camera>
+                  >
+                    <TouchableOpacity
+                      style={styles.torchLightBtn}
+                      onPress={() => {
+                        console.log(flash);
+                        if (!flash) {
+                          setFlash(Camera.Constants.FlashMode.torch);
+                        } else {
+                          setFlash(Camera.Constants.FlashMode.off);
+                        }
+                      }}
+                    >
+                      <FontAwesomeIcon
+                        icon={faLightbulb}
+                        color={flash ? "#e5de00" : "#d3d3d3"}
+                        size={22}
+                      />
+                    </TouchableOpacity>
+                  </Camera>
                 )}
               </PinchGestureHandler>
             ) : stkCode == null ? (
@@ -639,7 +656,6 @@ const StockTakeScreen = ({ route, navigation }) => {
                         onChange={handleInput}
                         value={searchValue}
                         keyboardType="ascii-capable"
-                        ref={searchBarInput}
                         autoFocus
                       ></TextInput>
                     </View>
@@ -877,6 +893,7 @@ const styles = StyleSheet.create({
     flex: 1,
     width: "100%",
     height: "100%",
+    position: "relative",
   },
   loadingContainer: {
     position: "absolute",
@@ -998,6 +1015,18 @@ const styles = StyleSheet.create({
     borderRadius: 10,
     backgroundColor: "#0099FA",
     elevation: 5,
+  },
+  torchLightBtn: {
+    borderRadius: 30,
+    width: 60,
+    height: 60,
+    backgroundColor: "rgba(255,255,255,.9)",
+    position: "absolute",
+    bottom: 30,
+    right: 30,
+    alignItems: "center",
+    justifyContent: "center",
+    elevation: 2,
   },
 });
 export default StockTakeScreen;

@@ -16,6 +16,7 @@ import { Camera, useCameraDevices } from "expo-camera";
 import * as MediaLibrary from "expo-media-library";
 import { FontAwesomeIcon } from "@fortawesome/react-native-fontawesome";
 import { faChevronLeft } from "@fortawesome/free-solid-svg-icons/faChevronLeft";
+import { faLightbulb } from "@fortawesome/free-solid-svg-icons/faLightbulb";
 import { faTriangleExclamation } from "@fortawesome/free-solid-svg-icons/faTriangleExclamation";
 import { getStatusBarHeight } from "react-native-status-bar-height";
 import { BarCodeScanner } from "expo-barcode-scanner";
@@ -36,7 +37,6 @@ import Animated, {
   withSpring,
 } from "react-native-reanimated";
 const WhScanningScreen = ({ navigation }) => {
-  const { logout } = useContext(AuthContext);
   const heightOfStatusBar = getStatusBarHeight();
   const headerHeight = heightOfStatusBar + 50;
   const isFocused = useIsFocused();
@@ -90,10 +90,11 @@ const WhScanningScreen = ({ navigation }) => {
 
   //   return withinBox;
   // };
-  const { userToken } = useContext(AuthContext);
+  const { userToken, logout } = useContext(AuthContext);
   const [hasCameraPermission, setHasCameraPermission] = useState(null);
   const [type, setType] = useState(Camera.Constants.Type.back);
   const [flash, setFlash] = useState(Camera.Constants.FlashMode.off);
+
   const [scanned, setScanned] = useState(false);
   const [invalidQrCode, setInvalidQrCode] = useState(false);
   const cameraRef = useRef(null);
@@ -212,6 +213,9 @@ const WhScanningScreen = ({ navigation }) => {
       })
       .catch((error) => {
         setScanned(false);
+        if (error.response.status == 401) {
+          logout();
+        }
         console.log("error");
         setInvalidQrCode(true);
         console.log("...invalid qr code is " + invalidQrCode);
@@ -304,7 +308,25 @@ const WhScanningScreen = ({ navigation }) => {
               }}
               zoom={zoom}
               onBarCodeScanned={!scanned && barCodeScanned}
-            ></Camera>
+            >
+              <TouchableOpacity
+                style={styles.torchLightBtn}
+                onPress={() => {
+                  console.log(flash);
+                  if (!flash) {
+                    setFlash(Camera.Constants.FlashMode.torch);
+                  } else {
+                    setFlash(Camera.Constants.FlashMode.off);
+                  }
+                }}
+              >
+                <FontAwesomeIcon
+                  icon={faLightbulb}
+                  color={flash ? "#e5de00" : "#d3d3d3"}
+                  size={22}
+                />
+              </TouchableOpacity>
+            </Camera>
           </PinchGestureHandler>
         ) : (
           <View
@@ -364,6 +386,7 @@ const styles = StyleSheet.create({
     flex: 1,
     width: "100%",
     height: "100%",
+    position: "relative",
   },
   title: {
     fontFamily: "poppinsBold",
@@ -398,6 +421,18 @@ const styles = StyleSheet.create({
     fontFamily: "poppinsBold",
     marginTop: 4,
     color: "#DC143c",
+  },
+  torchLightBtn: {
+    borderRadius: 30,
+    width: 60,
+    height: 60,
+    backgroundColor: "rgba(255,255,255,.9)",
+    position: "absolute",
+    bottom: 30,
+    right: 30,
+    alignItems: "center",
+    justifyContent: "center",
+    elevation: 2,
   },
 });
 export default WhScanningScreen;

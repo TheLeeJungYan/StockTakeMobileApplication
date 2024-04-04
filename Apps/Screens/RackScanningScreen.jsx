@@ -16,6 +16,7 @@ import {
 } from "react-native";
 import Svg, { Circle, Defs, Mask, Rect, G, Line } from "react-native-svg";
 import { faTriangleExclamation } from "@fortawesome/free-solid-svg-icons/faTriangleExclamation";
+import { faLightbulb } from "@fortawesome/free-solid-svg-icons/faLightbulb";
 import { Camera, useCameraDevices } from "expo-camera";
 import * as MediaLibrary from "expo-media-library";
 import { FontAwesomeIcon } from "@fortawesome/react-native-fontawesome";
@@ -114,7 +115,7 @@ const RackScanningScreen = ({ route, navigation }) => {
   //   return withinBox;
   // };
   const leftOfErrorBox = (screenWidth - 300) / 2;
-  const { userToken } = useContext(AuthContext);
+  const { userToken, logout } = useContext(AuthContext);
   const [hasCameraPermission, setHasCameraPermission] = useState(null);
   const [type, setType] = useState(Camera.Constants.Type.back);
   const [flash, setFlash] = useState(Camera.Constants.FlashMode.off);
@@ -174,6 +175,10 @@ const RackScanningScreen = ({ route, navigation }) => {
       })
       .catch((error) => {
         setScanned(false);
+        console.log(error.response.status);
+        if (error.response.status == 401) {
+          logout();
+        }
         if (from == "qr") {
           setInvalidQrCode(true);
           opacity.value = withTiming(1, { duration: 1500 });
@@ -257,7 +262,25 @@ const RackScanningScreen = ({ route, navigation }) => {
                 }}
                 zoom={zoom}
                 onBarCodeScanned={!scanned && barCodeScanned}
-              ></Camera>
+              >
+                <TouchableOpacity
+                  style={styles.torchLightBtn}
+                  onPress={() => {
+                    console.log(flash);
+                    if (!flash) {
+                      setFlash(Camera.Constants.FlashMode.torch);
+                    } else {
+                      setFlash(Camera.Constants.FlashMode.off);
+                    }
+                  }}
+                >
+                  <FontAwesomeIcon
+                    icon={faLightbulb}
+                    color={flash ? "#e5de00" : "#d3d3d3"}
+                    size={22}
+                  />
+                </TouchableOpacity>
+              </Camera>
             </PinchGestureHandler>
           ) : (
             <View
@@ -514,6 +537,7 @@ const styles = StyleSheet.create({
     flex: 1,
     width: "100%",
     height: "100%",
+    position: "relative",
   },
   title: {
     fontFamily: "poppinsBold",
@@ -552,6 +576,18 @@ const styles = StyleSheet.create({
     fontFamily: "poppinsBold",
     marginTop: 4,
     color: "#DC143c",
+  },
+  torchLightBtn: {
+    borderRadius: 30,
+    width: 60,
+    height: 60,
+    backgroundColor: "rgba(255,255,255,.9)",
+    position: "absolute",
+    bottom: 30,
+    right: 30,
+    alignItems: "center",
+    justifyContent: "center",
+    elevation: 2,
   },
 });
 export default RackScanningScreen;
