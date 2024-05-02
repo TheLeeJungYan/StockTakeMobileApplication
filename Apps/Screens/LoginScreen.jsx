@@ -83,7 +83,6 @@ const LoginScreen = ({ navigation }) => {
             placeholder="STAFFID"
             placeholderTextColor="#CBDCF3"
             value={staffID}
-            maxLength={6}
             onChangeText={(text) => {
               if (loginError.error) {
                 setLoginError({ error: false, staffID: "", password: "" });
@@ -152,7 +151,7 @@ const styles = StyleSheet.create({
   lottie: {
     objectFit: "contain",
     width: "100%",
-    aspectRatio: 1.25,
+    aspectRatio: 1,
     flexGrow: 1,
   },
   lottie2: {
