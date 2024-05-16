@@ -12,12 +12,10 @@ import {
   ActivityIndicator,
 } from "react-native";
 import Svg, { Circle, Defs, Mask, Rect, G, Line } from "react-native-svg";
-import { Camera, useCameraDevices } from "expo-camera";
+import { CameraView, useCameraPermissions } from "expo-camera";
 import * as MediaLibrary from "expo-media-library";
-import { FontAwesomeIcon } from "@fortawesome/react-native-fontawesome";
-import { faChevronLeft } from "@fortawesome/free-solid-svg-icons/faChevronLeft";
-import { faLightbulb } from "@fortawesome/free-solid-svg-icons/faLightbulb";
-import { faTriangleExclamation } from "@fortawesome/free-solid-svg-icons/faTriangleExclamation";
+import Icon from "react-native-vector-icons/Ionicons";
+import Icon2 from "react-native-vector-icons/FontAwesome6";
 import { getStatusBarHeight } from "react-native-status-bar-height";
 import { BarCodeScanner } from "expo-barcode-scanner";
 import { useFonts } from "expo-font";
@@ -37,30 +35,20 @@ import Animated, {
   withSpring,
 } from "react-native-reanimated";
 const WhScanningScreen = ({ navigation }) => {
+  const [facing, setFacing] = useState("back");
+  const [permission, requestPermission] = useCameraPermissions();
   const heightOfStatusBar = getStatusBarHeight();
   const headerHeight = heightOfStatusBar + 50;
   const isFocused = useIsFocused();
   const { width: screenWidth, height: screenHeight } = Dimensions.get("window");
   const leftOfErrorBox = (screenWidth - 300) / 2;
-  const heightAfterDeductHeader = screenHeight - headerHeight;
-  const maskHeight = 300;
-  const maskWidth = 300;
-  const coordinateYOfMask = (heightAfterDeductHeader - maskHeight) / 2;
-  // console.log(coordinateYOfMask);
-  const topPosOfMask =
-    (coordinateYOfMask / heightAfterDeductHeader) * 100 + "%";
-  const coordinateXOfMask = (screenWidth - maskWidth) / 2;
-  const leftPosOfMask = (coordinateXOfMask / screenWidth) * 100 + "%";
+
   const loadingBoxHeight = 60;
   const loadingBoxWidth = 60;
-  const coordinateYOfBox = (heightAfterDeductHeader - loadingBoxHeight) / 2;
-  const coordinateXOfBox = (screenWidth - loadingBoxWidth) / 2;
 
   const [zoom, setZoom] = useState(0);
 
   const pinch = (event) => {
-    console.log(event);
-
     let newZoom = event.nativeEvent.velocity > 0 ? zoom + 0.02 : zoom - 0.02;
     if (newZoom > 1) {
       newZoom = 1;
@@ -70,35 +58,11 @@ const WhScanningScreen = ({ navigation }) => {
     setZoom(newZoom);
   };
 
-  // const validateItemWithinBox = (itemTop, itemLeft, itemWidth, itemHeight) => {
-  //   // Calculate bottom-right coordinates of the box
-  //   const boxRight = coordinateXOfMask + maskHeight + 20;
-  //   const boxLeft = coordinateXOfMask - 20;
-  //   const boxBottom = coordinateYOfMask + maskHeight + 20;
-  //   const boxTop = coordinateYOfMask - 20;
-
-  //   // Calculate bottom-right coordinates of the item
-  //   const itemRight = itemLeft + itemWidth;
-  //   const itemBottom = itemTop + itemHeight;
-
-  //   // Check if the item is within the boundaries of the box
-  //   const withinBox =
-  //     itemLeft >= boxLeft &&
-  //     itemRight <= boxRight &&
-  //     itemTop >= boxTop &&
-  //     itemBottom <= boxBottom;
-
-  //   return withinBox;
-  // };
   const { userToken, logout } = useContext(AuthContext);
-  const [hasCameraPermission, setHasCameraPermission] = useState(null);
-  const [type, setType] = useState(Camera.Constants.Type.back);
-  const [flash, setFlash] = useState(Camera.Constants.FlashMode.off);
+  const [torch, setTorch] = useState(false);
 
   const [scanned, setScanned] = useState(false);
   const [invalidQrCode, setInvalidQrCode] = useState(false);
-  const cameraRef = useRef(null);
-  // const offset = useSharedValue(-10);
   const opacity = useSharedValue(0);
   const offset = useSharedValue(-30);
   const [loaded] = useFonts({
@@ -109,75 +73,21 @@ const WhScanningScreen = ({ navigation }) => {
     return null;
   }
 
-  useEffect(() => {
-    (async () => {
-      MediaLibrary.requestPermissionsAsync();
-      const cameraStatus = await Camera.requestCameraPermissionsAsync();
-      setHasCameraPermission(cameraStatus.status === "granted");
-    })();
-  }, []);
-
-  // useEffect(() => {
-  //   console.log("hello");
-  //   if (invalidQrCode) {
-  //     console.log("invalid qr code");
-  //     opacity.value = withTiming(1, { duration: 1500 });
-  //     offset.value = withTiming(30, { duration: 1500 });
-  //     setInvalidQrCode(false);
-  //   }
-  // }, [invalidQrCode]);
   const back = () => {
     navigation.goBack();
   };
 
   //
-  const [redBox, setRedBox] = useState({
-    status: false,
-    x: 0,
-    y: 0,
-    width: 0,
-    height: 0,
-  });
+
   const timeoutIDRef = useRef(null);
   const barCodeScanned = ({ boundingBox, data }) => {
     if (!scanned) {
-      const { origin, size } = boundingBox;
-      console.log(boundingBox);
       setScanned(true);
       fetchWarehouse(data);
-      // setRedBox({
-      //   status: true,
-      //   width: size.width,
-      //   height: size.height,
-      //   x: origin.x + headerHeight,
-      //   y: origin.y,
-      // });
-      // console.log(timeoutIDRef.current);
-      // clearTimeout(timeoutIDRef.current);
-      // timeoutIDRef.current = setTimeout(() => {
-      //   console.log("success");
-      //   setRedBox({
-      //     status: false,
-      //     width: size.width,
-      //     height: size.height,
-      //     x: origin.x + headerHeight,
-      //     y: origin.y,
-      //   });
-      // }, 500);
-
-      // if (validateItemWithinBox(origin.x, origin.y, size.width, size.height)) {
-      //   console.log(data);
-      //   console.log("inside the area");
-
-      // } else {
-      //   console.log("outside the area");
-      // }
     }
   };
 
   const fetchWarehouse = (qrCode) => {
-    console.log("qrcode" + qrCode);
-    console.log(timeoutIDRef.current);
     setInvalidQrCode(false);
     clearTimeout(timeoutIDRef.current);
     opacity.value = 0;
@@ -186,16 +96,14 @@ const WhScanningScreen = ({ navigation }) => {
     axios
       .get(`${BASE_URL}/warehouse?warehouseQrCode=${qrCode}`, {
         headers: {
-          Authorization: `Bearer ${userToken}`, // Replace 'your_token_here' with your actual token
+          Authorization: `Bearer ${userToken}`,
         },
       })
       .then((response) => {
-        console.log(response.data);
         setTimeout(() => {
           setScanned(false);
-          console.log("scanned is false");
         }, 1000);
-
+        setTorch(false);
         if (response.data.racks.length) {
           navigation.navigate("RackScanning", {
             warehouse: [
@@ -216,32 +124,34 @@ const WhScanningScreen = ({ navigation }) => {
         if (error.response.status == 401) {
           logout();
         }
-        console.log("error");
+
         setInvalidQrCode(true);
-        console.log("...invalid qr code is " + invalidQrCode);
-        console.log("...opacity:" + opacity.value);
-        console.log("...offset :" + offset.value);
         opacity.value = withTiming(1, { duration: 1500 });
         offset.value = withTiming(20, { duration: 1500 });
 
         timeoutIDRef.current = setTimeout(() => {
-          console.log("running timeout");
           opacity.value = withTiming(0, { duration: 1500 });
           offset.value = withTiming(-30, { duration: 1500 });
           setTimeout(() => {
-            console.log("set to false");
             setInvalidQrCode(false);
-          }, 1500); // Wait for the animation to finish before setting invalidQrCode to false
+          }, 1500);
         }, 3000);
-        // console.error("Error fetching warehouse:", error);
       });
   };
 
-  if (hasCameraPermission === null) {
-    return <Text>Requesting for camera permission</Text>;
+  if (!permission) {
+    return <View />;
   }
-  if (hasCameraPermission === false) {
-    return <Text>No access to camera</Text>;
+
+  if (!permission.granted) {
+    return (
+      <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}>
+        <Text style={{ textAlign: "center" }}>
+          We need your permission to show the camera
+        </Text>
+        <Button onPress={requestPermission} title="grant permission" />
+      </View>
+    );
   }
 
   return (
@@ -249,28 +159,10 @@ const WhScanningScreen = ({ navigation }) => {
       <SafeAreaView
         style={[styles.container, { backgroundColor: "rgba(0,0,0,.5)" }]}
       >
-        {/* {redBox.status && (
-          <View
-            style={[
-              styles.boundingBox,
-              {
-                height: redBox.width,
-                width: redBox.height,
-                top: redBox.x,
-                left: redBox.y,
-                zIndex: 100,
-              },
-            ]}
-          ></View>
-        )} */}
         <View style={[styles.header, { height: headerHeight }]}>
           <View style={styles.headerCont}>
             <TouchableOpacity onPress={back}>
-              <FontAwesomeIcon
-                icon={faChevronLeft}
-                color={"#d3d3d3"}
-                size={18}
-              />
+              <Icon name="chevron-back" color={"#d3d3d3"} size={22}></Icon>
             </TouchableOpacity>
             <Text style={styles.title}>scan warehouse qrcode</Text>
           </View>
@@ -287,46 +179,45 @@ const WhScanningScreen = ({ navigation }) => {
               },
             ]}
           >
-            <FontAwesomeIcon
-              icon={faTriangleExclamation}
+            <Icon2
+              name="triangle-exclamation"
+              size={20}
               color={"#DC143c"}
-              size={18}
-            />
+            ></Icon2>
             <Text style={styles.errorText}>INVALID QR CODE</Text>
           </Animated.View>
         )}
 
         {isFocused && !scanned ? (
           <PinchGestureHandler onGestureEvent={pinch}>
-            <Camera
+            <CameraView
               style={styles.camera}
-              type={type}
-              flashMode={flash}
               ratio={"16:9"}
-              barCodeScannerSettings={{
-                barCodeTypes: [BarCodeScanner.Constants.BarCodeType.qr],
+              barcodeScannerSettings={{
+                barcodeTypes: ["qr", "pdf417"],
               }}
+              facing={facing}
+              enableTorch={torch}
+              onBarcodeScanned={!scanned && barCodeScanned}
               zoom={zoom}
-              onBarCodeScanned={!scanned && barCodeScanned}
             >
               <TouchableOpacity
                 style={styles.torchLightBtn}
                 onPress={() => {
-                  console.log(flash);
-                  if (!flash) {
-                    setFlash(Camera.Constants.FlashMode.torch);
+                  if (!torch) {
+                    setTorch(true);
                   } else {
-                    setFlash(Camera.Constants.FlashMode.off);
+                    setTorch(false);
                   }
                 }}
               >
-                <FontAwesomeIcon
-                  icon={faLightbulb}
-                  color={flash ? "#e5de00" : "#d3d3d3"}
-                  size={22}
-                />
+                <Icon
+                  name="bulb"
+                  color={torch ? "#e5de00" : "#d3d3d3"}
+                  size={27}
+                ></Icon>
               </TouchableOpacity>
-            </Camera>
+            </CameraView>
           </PinchGestureHandler>
         ) : (
           <View
@@ -367,7 +258,6 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     position: "relative",
-    // justifyContent: "center",
   },
   header: {
     flexDirection: "column",

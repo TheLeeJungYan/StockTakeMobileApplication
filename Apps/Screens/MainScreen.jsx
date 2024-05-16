@@ -12,10 +12,8 @@ import {
 import React, { useState, useEffect, useContext } from "react";
 import { AuthContext } from "../context/AuthContext";
 import { useFonts } from "expo-font";
-
-import { FontAwesomeIcon } from "@fortawesome/react-native-fontawesome";
-import { faRightFromBracket } from "@fortawesome/free-solid-svg-icons/faRightFromBracket";
 import { useNavigation } from "@react-navigation/native";
+import Icon from "react-native-vector-icons/Ionicons";
 const MainScreen = ({ children }) => {
   const { userDetails, logout } = useContext(AuthContext);
   const userDt = JSON.parse(userDetails);
@@ -50,7 +48,7 @@ const MainScreen = ({ children }) => {
         </View>
         <TouchableOpacity style={styles.btn} onPress={logout}>
           <Text>
-            <FontAwesomeIcon icon={faRightFromBracket} color={"#555"} />
+            <Icon name="log-out-outline" size={20} color={"#555"}></Icon>
           </Text>
         </TouchableOpacity>
       </View>

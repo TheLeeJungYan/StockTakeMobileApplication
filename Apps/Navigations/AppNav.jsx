@@ -58,7 +58,11 @@ const AppNav = () => {
           <>
             <Stack.Screen name="Home" component={MainScreen} />
             <Stack.Screen name="WhScanning" component={WhScanningScreen} />
-            <Stack.Screen name="RackScanning" component={RackScanningScreen} />
+            <Stack.Screen
+              name="RackScanning"
+              component={RackScanningScreen}
+              options={{ unmountOnBlur: true }}
+            />
             <Stack.Screen name="StokeTake" component={StockTakeScreen} />
           </>
         )}

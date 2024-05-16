@@ -14,13 +14,10 @@ import {
   Image,
   ScrollView,
 } from "react-native";
-import Svg, { Circle, Defs, Mask, Rect, G, Line } from "react-native-svg";
-import { faTriangleExclamation } from "@fortawesome/free-solid-svg-icons/faTriangleExclamation";
-import { faLightbulb } from "@fortawesome/free-solid-svg-icons/faLightbulb";
-import { Camera, useCameraDevices } from "expo-camera";
+import Icon from "react-native-vector-icons/Ionicons";
+import Icon2 from "react-native-vector-icons/FontAwesome6";
+import { CameraView, useCameraPermissions } from "expo-camera";
 import * as MediaLibrary from "expo-media-library";
-import { FontAwesomeIcon } from "@fortawesome/react-native-fontawesome";
-import { faChevronLeft } from "@fortawesome/free-solid-svg-icons/faChevronLeft";
 import { getStatusBarHeight } from "react-native-status-bar-height";
 import { BarCodeScanner } from "expo-barcode-scanner";
 import { useFonts } from "expo-font";
@@ -32,17 +29,12 @@ import {
   GestureHandlerRootView,
   PinchGestureHandler,
 } from "react-native-gesture-handler";
-import Animated, {
-  useSharedValue,
-  useAnimatedStyle,
-  withTiming,
-  withRepeat,
-  withSpring,
-} from "react-native-reanimated";
+import Animated, { useSharedValue, withTiming } from "react-native-reanimated";
 const RackScanningScreen = ({ route, navigation }) => {
+  const [facing, setFacing] = useState("back");
+  const [exit, setExit] = useState(false);
+  const [permission, requestPermission] = useCameraPermissions();
   const { warehouse, racks } = route.params;
-  console.log(warehouse[0]);
-  // Grouping the data by 'group' attribute
   const groupedData = racks.reduce((acc, curr) => {
     const firstLetter = curr.wh_loc_code[0].toUpperCase();
     if (!acc[firstLetter]) {
@@ -52,33 +44,29 @@ const RackScanningScreen = ({ route, navigation }) => {
     return acc;
   }, {});
 
-  // Mapping grouped data to the desired format
   const formattedData = Object.entries(groupedData).map(([title, data]) => ({
     title: title,
     data: data.map((item) => ({ wh_loc_code: item.wh_loc_code })),
   }));
 
+  useEffect(() => {
+    navigation.addListener("beforeRemove", (e) => {
+      e.preventDefault();
+      setExit(true);
+      setTimeout(() => {
+        navigation.dispatch(e.data.action);
+      }, 1);
+    });
+  }, [navigation]);
   const footerHeight = 150;
   const selectedRack = useRef(null);
   const heightOfStatusBar = getStatusBarHeight();
   const headerHeight = heightOfStatusBar + 50;
   const isFocused = useIsFocused();
-  //   console.log("isFocused" + isFocused);
   const { width: screenWidth, height: screenHeight } = Dimensions.get("window");
-  const cameraViewHeight = screenHeight - headerHeight - footerHeight;
 
-  const maskHeight = 300;
-  const maskWidth = 300;
-  const coordinateYOfMask = (cameraViewHeight - maskHeight) / 2;
-  console.log(coordinateYOfMask);
-  const topPosOfMask = (coordinateYOfMask / cameraViewHeight) * 100 + "%";
-  const coordinateXOfMask = (screenWidth - maskWidth) / 2;
-  //   console.log(coordinateXOfMask);
-  const leftPosOfMask = (coordinateXOfMask / screenWidth) * 100 + "%";
   const loadingBoxHeight = 60;
   const loadingBoxWidth = 60;
-  const coordinateYOfBox = (cameraViewHeight - loadingBoxHeight) / 2;
-  const coordinateXOfBox = (screenWidth - loadingBoxWidth) / 2;
 
   const [zoom, setZoom] = useState(0);
 
@@ -94,31 +82,9 @@ const RackScanningScreen = ({ route, navigation }) => {
     setZoom(newZoom);
   };
 
-  // const validateItemWithinBox = (itemTop, itemLeft, itemWidth, itemHeight) => {
-  //   // Calculate bottom-right coordinates of the box
-  //   const boxRight = coordinateXOfMask + maskHeight + 20;
-  //   const boxLeft = coordinateXOfMask - 20;
-  //   const boxBottom = coordinateYOfMask + maskHeight + 20;
-  //   const boxTop = coordinateYOfMask - 20;
-
-  //   // Calculate bottom-right coordinates of the item
-  //   const itemRight = itemLeft + itemWidth;
-  //   const itemBottom = itemTop + itemHeight;
-
-  //   // Check if the item is within the boundaries of the box
-  //   const withinBox =
-  //     itemLeft >= boxLeft &&
-  //     itemRight <= boxRight &&
-  //     itemTop >= boxTop &&
-  //     itemBottom <= boxBottom;
-
-  //   return withinBox;
-  // };
   const leftOfErrorBox = (screenWidth - 300) / 2;
   const { userToken, logout } = useContext(AuthContext);
-  const [hasCameraPermission, setHasCameraPermission] = useState(null);
-  const [type, setType] = useState(Camera.Constants.Type.back);
-  const [flash, setFlash] = useState(Camera.Constants.FlashMode.off);
+  const [torch, setTorch] = useState(false);
   const [scanned, setScanned] = useState(false);
   const [options, setOptions] = useState("qr");
   const cameraRef = useRef(null);
@@ -134,16 +100,11 @@ const RackScanningScreen = ({ route, navigation }) => {
     return null;
   }
 
-  useEffect(() => {
-    (async () => {
-      MediaLibrary.requestPermissionsAsync();
-      const cameraStatus = await Camera.requestCameraPermissionsAsync();
-      setHasCameraPermission(cameraStatus.status === "granted");
-    })();
-  }, []);
-
   const back = () => {
-    navigation.goBack();
+    setExit(true);
+    setTimeout(() => {
+      navigation.goBack();
+    }, 1);
   };
 
   const checkRack = (value, from) => {
@@ -164,6 +125,7 @@ const RackScanningScreen = ({ route, navigation }) => {
         },
       })
       .then((response) => {
+        setTorch(false);
         console.log("response", response.data);
         setTimeout(() => {
           setScanned(false);
@@ -198,30 +160,32 @@ const RackScanningScreen = ({ route, navigation }) => {
   };
   const barCodeScanned = ({ boundingBox, data }) => {
     if (!scanned) {
-      const { origin, size } = boundingBox;
       console.log(data);
       checkRack(data, "qr");
     }
   };
 
-  if (hasCameraPermission === null) {
-    return <Text>Requesting for camera permission</Text>;
-  }
-  if (hasCameraPermission === false) {
-    return <Text>No access to camera</Text>;
+  if (!permission) {
+    return <View />;
   }
 
+  if (!permission.granted) {
+    return (
+      <View style={{ flex: 1, justifyContent: "center", alignItems: "center" }}>
+        <Text style={{ textAlign: "center" }}>
+          We need your permission to show the camera
+        </Text>
+        <Button onPress={requestPermission} title="grant permission" />
+      </View>
+    );
+  }
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
       <SafeAreaView style={styles.container}>
         <View style={[styles.header, { height: headerHeight }]}>
           <View style={styles.headerCont}>
             <TouchableOpacity onPress={back}>
-              <FontAwesomeIcon
-                icon={faChevronLeft}
-                color={"#d3d3d3"}
-                size={18}
-              />
+              <Icon name="chevron-back" color={"#d3d3d3"} size={22}></Icon>
             </TouchableOpacity>
             <Text style={styles.title}>
               {options == "qr" ? "scan racking qrcode" : "select rack"}
@@ -240,75 +204,85 @@ const RackScanningScreen = ({ route, navigation }) => {
               },
             ]}
           >
-            <FontAwesomeIcon
-              icon={faTriangleExclamation}
+            <Icon2
+              name="triangle-exclamation"
+              size={20}
               color={"#DC143c"}
-              size={18}
-            />
+            ></Icon2>
             <Text style={styles.errorText}>INVALID QR CODE</Text>
           </Animated.View>
         )}
 
         {options == "qr" ? (
-          isFocused && !scanned ? (
-            <PinchGestureHandler onGestureEvent={pinch}>
-              <Camera
-                style={styles.camera}
-                type={type}
-                flashMode={flash}
-                ratio={"16:9"}
-                barCodeScannerSettings={{
-                  barCodeTypes: [BarCodeScanner.Constants.BarCodeType.qr],
+          !exit ? (
+            isFocused && !scanned ? (
+              <PinchGestureHandler onGestureEvent={pinch}>
+                <CameraView
+                  style={styles.camera}
+                  facing={facing}
+                  ratio={"16:9"}
+                  barcodeScannerSettings={{
+                    barcodeTypes: ["qr", "pdf417"],
+                  }}
+                  onBarcodeScanned={!scanned && barCodeScanned}
+                  enableTorch={torch}
+                  zoom={zoom}
+                >
+                  <TouchableOpacity
+                    style={styles.torchLightBtn}
+                    onPress={() => {
+                      if (!torch) {
+                        setTorch(true);
+                      } else {
+                        setTorch(false);
+                      }
+                    }}
+                  >
+                    <Icon
+                      name="bulb"
+                      color={torch ? "#e5de00" : "#d3d3d3"}
+                      size={27}
+                    ></Icon>
+                  </TouchableOpacity>
+                </CameraView>
+              </PinchGestureHandler>
+            ) : (
+              <View
+                style={{
+                  flex: 1,
+                  justifyContent: "center",
+                  alignItems: "center",
+                  backgroundColor: "rgba(0,0,0,.8)",
                 }}
-                zoom={zoom}
-                onBarCodeScanned={!scanned && barCodeScanned}
               >
-                <TouchableOpacity
-                  style={styles.torchLightBtn}
-                  onPress={() => {
-                    console.log(flash);
-                    if (!flash) {
-                      setFlash(Camera.Constants.FlashMode.torch);
-                    } else {
-                      setFlash(Camera.Constants.FlashMode.off);
-                    }
+                <View
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    backgroundColor: "rgba(255,255,255,.5)",
+                    borderRadius: 15,
+                    width: loadingBoxWidth,
+                    height: loadingBoxHeight,
                   }}
                 >
-                  <FontAwesomeIcon
-                    icon={faLightbulb}
-                    color={flash ? "#e5de00" : "#d3d3d3"}
-                    size={22}
+                  <ActivityIndicator
+                    size="large"
+                    color="#0099FA"
+                    style={styles.indicator}
                   />
-                </TouchableOpacity>
-              </Camera>
-            </PinchGestureHandler>
+                </View>
+              </View>
+            )
           ) : (
             <View
               style={{
                 flex: 1,
                 justifyContent: "center",
                 alignItems: "center",
-                backgroundColor: "rgba(0,0,0,.8)",
+                backgroundColor: "#000",
               }}
-            >
-              <View
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  backgroundColor: "rgba(255,255,255,.5)",
-                  borderRadius: 15,
-                  width: loadingBoxWidth,
-                  height: loadingBoxHeight,
-                }}
-              >
-                <ActivityIndicator
-                  size="large"
-                  color="#0099FA"
-                  style={styles.indicator}
-                />
-              </View>
-            </View>
+            ></View>
           )
         ) : (
           <View
@@ -374,56 +348,58 @@ const RackScanningScreen = ({ route, navigation }) => {
             </View>
           </View>
         )}
-        <View style={[styles.footer]}>
-          <View style={[styles.footerRow, styles.footerRow1]}>
-            <Text style={[styles.poppinsBold]}>Warehouse :</Text>
-            <Text style={[styles.poppins, styles.wh]}>{warehouse[0]}</Text>
-          </View>
-          <View style={[styles.footerRow, styles.footerRow2]}>
-            <TouchableOpacity
-              style={[
-                styles.btn,
-                ,
-                options == "qr" ? styles.selectedBtn : styles.normalBtn,
-              ]}
-              onPress={() => {
-                if (!scanned) {
-                  setOptions("qr");
-                }
-              }}
-            >
-              <Text
+        {!exit && (
+          <View style={[styles.footer]}>
+            <View style={[styles.footerRow, styles.footerRow1]}>
+              <Text style={[styles.poppinsBold]}>Warehouse :</Text>
+              <Text style={[styles.poppins, styles.wh]}>{warehouse[0]}</Text>
+            </View>
+            <View style={[styles.footerRow, styles.footerRow2]}>
+              <TouchableOpacity
                 style={[
-                  styles.btnText,
-                  options == "qr" ? styles.selectedText : styles.normalText,
+                  styles.btn,
+                  ,
+                  options == "qr" ? styles.selectedBtn : styles.normalBtn,
                 ]}
+                onPress={() => {
+                  if (!scanned) {
+                    setOptions("qr");
+                  }
+                }}
               >
-                SCAN QR CODE
-              </Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={[
-                styles.btn,
-                ,
-                options != "qr" ? styles.selectedBtn : styles.normalBtn,
-              ]}
-              onPress={() => {
-                if (!scanned) {
-                  setOptions("select");
-                }
-              }}
-            >
-              <Text
+                <Text
+                  style={[
+                    styles.btnText,
+                    options == "qr" ? styles.selectedText : styles.normalText,
+                  ]}
+                >
+                  SCAN QR CODE
+                </Text>
+              </TouchableOpacity>
+              <TouchableOpacity
                 style={[
-                  styles.btnText,
-                  options != "qr" ? styles.selectedText : styles.normalText,
+                  styles.btn,
+                  ,
+                  options != "qr" ? styles.selectedBtn : styles.normalBtn,
                 ]}
+                onPress={() => {
+                  if (!scanned) {
+                    setOptions("select");
+                  }
+                }}
               >
-                SELECT RACK
-              </Text>
-            </TouchableOpacity>
+                <Text
+                  style={[
+                    styles.btnText,
+                    options != "qr" ? styles.selectedText : styles.normalText,
+                  ]}
+                >
+                  SELECT RACK
+                </Text>
+              </TouchableOpacity>
+            </View>
           </View>
-        </View>
+        )}
         <StatusBar></StatusBar>
       </SafeAreaView>
     </GestureHandlerRootView>

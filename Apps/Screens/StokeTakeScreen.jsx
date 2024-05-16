@@ -28,7 +28,9 @@ import { faFile } from "@fortawesome/free-solid-svg-icons/faFile";
 import { faLightbulb } from "@fortawesome/free-solid-svg-icons/faLightbulb";
 import { faWarehouse } from "@fortawesome/free-solid-svg-icons/faWarehouse";
 import { faLayerGroup } from "@fortawesome/free-solid-svg-icons/faLayerGroup";
-import { Camera, useCameraDevices } from "expo-camera";
+import { CameraView, useCameraPermissions } from "expo-camera";
+import Icon2 from "react-native-vector-icons/FontAwesome6";
+import Icon from "react-native-vector-icons/Ionicons";
 import * as MediaLibrary from "expo-media-library";
 import { faTriangleExclamation } from "@fortawesome/free-solid-svg-icons/faTriangleExclamation";
 import { BASE_URL } from "../config";
@@ -57,7 +59,9 @@ const StockTakeScreen = ({ route, navigation }) => {
   if (!loaded) {
     return null;
   }
-
+  const [torch, setTorch] = useState(false);
+  const [facing, setFacing] = useState("back");
+  const [permission, requestPermission] = useCameraPermissions();
   const [stocks, setStocks] = useState([]);
   const { width: screenWidth, height: screenHeight } = Dimensions.get("window");
   const leftOfErrorBox = (screenWidth - 300) / 2;
@@ -73,25 +77,19 @@ const StockTakeScreen = ({ route, navigation }) => {
   const [screen, setScreen] = useState("D");
   const tempScreen = useRef("D");
   const { userToken, logout } = useContext(AuthContext);
-  const [hasCameraPermission, setHasCameraPermission] = useState(null);
-  const [type, setType] = useState(Camera.Constants.Type.back);
-  const [flash, setFlash] = useState(Camera.Constants.FlashMode.off);
   const [scanned, setScanned] = useState(false);
   const [error, setError] = useState({ status: false, message: "" });
   const timeoutIDRef = useRef(null);
   const [searchValue, setSearchValue] = useState("");
   const [items, setItems] = useState([]);
   const [searchBarError, setSearchBarError] = useState(false);
-  // const [selectedListItemId, setSelectedListItemId] = useState(0);
   const [stkCode, setStkCode] = useState(null);
   const [quantity, setQuantity] = useState(null);
   const [isLoading, setIsLoading] = useState(false);
   const [empty, setEmpty] = useState(false);
-  // const searchBarInput = useRef(null);
   useEffect(() => {
     navigation.addListener("beforeRemove", (e) => {
       if (tempScreen.current != "D") {
-        // searchBarInput.current.blur();
         console.log("remove");
         e.preventDefault();
         tempScreen.current = "D";
@@ -101,7 +99,6 @@ const StockTakeScreen = ({ route, navigation }) => {
         setQuantity(null);
         setSearchValue(null);
         setEmpty(false);
-        // console.log("" + tempScreen.current);
       }
     });
   }, [navigation]);
@@ -112,11 +109,6 @@ const StockTakeScreen = ({ route, navigation }) => {
       -1,
       true
     );
-    (async () => {
-      MediaLibrary.requestPermissionsAsync();
-      const cameraStatus = await Camera.requestCameraPermissionsAsync();
-      setHasCameraPermission(cameraStatus.status === "granted");
-    })();
   }, []);
 
   const animatedStyles = useAnimatedStyle(() => ({
@@ -128,7 +120,6 @@ const StockTakeScreen = ({ route, navigation }) => {
       <ListItem
         item={item}
         onPress={() => {
-          // console.log(item);
           setStkCode(item.STK_CODE);
         }}
       ></ListItem>
@@ -141,9 +132,7 @@ const StockTakeScreen = ({ route, navigation }) => {
   };
 
   const handleSearchBtn = () => {
-    // console.log("searchValue" + searchValue);
     if (!searchValue) {
-      // console.log("search value is empty");
       setSearchBarError(true);
       return;
     }
@@ -154,7 +143,6 @@ const StockTakeScreen = ({ route, navigation }) => {
   };
 
   const getStockName = (name) => {
-    // console.log("stockName:" + name);
     axios
       .get(`${BASE_URL}/getStocks`, {
         headers: {
@@ -201,7 +189,6 @@ const StockTakeScreen = ({ route, navigation }) => {
     if (!scanned) {
       setScanned(true);
       const { origin, size } = boundingBox;
-      // console.log(data);
       fetchData(data, 0);
       setScreen("D");
     }
@@ -227,7 +214,7 @@ const StockTakeScreen = ({ route, navigation }) => {
         },
         {
           headers: {
-            Authorization: `Bearer ${userToken}`, // Place the Authorization header here
+            Authorization: `Bearer ${userToken}`,
           },
         }
       )
@@ -248,14 +235,12 @@ const StockTakeScreen = ({ route, navigation }) => {
           }
         });
         console.log("currentStock is" + updatedStocks);
-        // console.log("data is" + JSON.stringify(response.data));
         let updatedData = [];
         data.forEach((value) => {
           const existingIndex = updatedData.findIndex(
             (item) => item.stockCode === value.stockCode
           );
           if (existingIndex !== -1) {
-            // If the stockCode already exists, update the quantity
             updatedData[existingIndex].quantity =
               parseInt(updatedData[existingIndex].quantity) +
               parseInt(value.quantity);
@@ -346,12 +331,6 @@ const StockTakeScreen = ({ route, navigation }) => {
     setZoom(newZoom);
   };
 
-  if (hasCameraPermission === null) {
-    return <Text>Requesting for camera permission</Text>;
-  }
-  if (hasCameraPermission === false) {
-    return <Text>No access to camera</Text>;
-  }
   const manualSubmit = () => {
     if (!quantity) {
       alert("QUANTITY IS EMPTY!");
@@ -372,6 +351,20 @@ const StockTakeScreen = ({ route, navigation }) => {
     console.log(!quantity);
   };
 
+  if (!permission) {
+    return <View />;
+  }
+
+  if (!permission.granted) {
+    return (
+      <View style={{ flex: 1, justifyContent: "center", alignItems: "center" }}>
+        <Text style={{ textAlign: "center" }}>
+          We need your permission to show the camera
+        </Text>
+        <Button onPress={requestPermission} title="grant permission" />
+      </View>
+    );
+  }
   return (
     <SafeAreaView style={{ flex: 1, position: "relative" }}>
       {screen == "D" ? (
@@ -412,22 +405,18 @@ const StockTakeScreen = ({ route, navigation }) => {
                 },
               ]}
             >
-              <FontAwesomeIcon
-                icon={faTriangleExclamation}
+              <Icon2
+                name="triangle-exclamation"
+                size={20}
                 color={"#DC143c"}
-                size={18}
-              />
+              ></Icon2>
               <Text style={styles.errorText}>{error.message}</Text>
             </Animated.View>
           )}
           <View style={[styles.header, { height: headerHeight }]}>
             <View style={styles.headerCont}>
               <TouchableOpacity onPress={back}>
-                <FontAwesomeIcon
-                  icon={faChevronLeft}
-                  color={"#d3d3d3"}
-                  size={18}
-                />
+                <Icon name="chevron-back" color={"#d3d3d3"} size={22}></Icon>
               </TouchableOpacity>
               <Text style={styles.title}>stock take</Text>
               <TouchableOpacity
@@ -436,7 +425,7 @@ const StockTakeScreen = ({ route, navigation }) => {
                   tempScreen.current = "C";
                 }}
               >
-                <FontAwesomeIcon icon={faQrcode} color={"#7FD1AE"} size={25} />
+                <Icon2 name="qrcode" color={"#7FD1AE"} size={25}></Icon2>
               </TouchableOpacity>
               <TouchableOpacity
                 onPress={() => {
@@ -444,7 +433,11 @@ const StockTakeScreen = ({ route, navigation }) => {
                   tempScreen.current = "F";
                 }}
               >
-                <FontAwesomeIcon icon={faFile} color={"#81F3FF"} size={25} />
+                <Icon2
+                  name="magnifying-glass"
+                  color={"#81F3FF"}
+                  size={25}
+                ></Icon2>
               </TouchableOpacity>
             </View>
           </View>
@@ -474,11 +467,11 @@ const StockTakeScreen = ({ route, navigation }) => {
                       { backgroundColor: "rgba(84, 236, 196,.2)" },
                     ]}
                   >
-                    <FontAwesomeIcon
-                      icon={faWarehouse}
+                    <Icon2
+                      name="warehouse"
                       color={"rgb(84, 236, 196)"}
-                      size={25}
-                    />
+                      size={22}
+                    ></Icon2>
                   </View>
                   <Text style={[styles.dtText, { color: "#444" }]}>
                     {warehouse}
@@ -503,11 +496,11 @@ const StockTakeScreen = ({ route, navigation }) => {
                         { backgroundColor: "rgba(127, 240, 255,.2)" },
                       ]}
                     >
-                      <FontAwesomeIcon
-                        icon={faLayerGroup}
+                      <Icon2
+                        name="layer-group"
                         color={"#7FF0FF"}
-                        size={25}
-                      />
+                        size={22}
+                      ></Icon2>
                     </View>
                     <Text style={[styles.dtText, { color: "#555" }]}>
                       {rack}
@@ -552,7 +545,7 @@ const StockTakeScreen = ({ route, navigation }) => {
             <View style={[styles.header, { height: headerHeight }]}>
               <View style={styles.headerCont}>
                 <TouchableOpacity onPress={close}>
-                  <FontAwesomeIcon icon={faXmark} color={"#d3d3d3"} size={18} />
+                  <Icon2 name="xmark" color={"#d3d3d3"} size={22}></Icon2>
                 </TouchableOpacity>
                 <Text style={styles.title}>stock take</Text>
               </View>
@@ -560,35 +553,34 @@ const StockTakeScreen = ({ route, navigation }) => {
             {screen == "C" ? (
               <PinchGestureHandler onGestureEvent={pinch}>
                 {isFocused && (
-                  <Camera
+                  <CameraView
                     style={styles.camera}
-                    type={type}
-                    flashMode={flash}
-                    ratio={"16:9"}
-                    barCodeScannerSettings={{
-                      barCodeTypes: [BarCodeScanner.Constants.BarCodeType.qr],
+                    barcodeScannerSettings={{
+                      barcodeTypes: ["qr", "pdf417"],
                     }}
+                    ratio={"16:9"}
+                    facing={facing}
                     zoom={zoom}
-                    onBarCodeScanned={!scanned && barCodeScanned}
+                    enableTorch={torch}
+                    onBarcodeScanned={!scanned && barCodeScanned}
                   >
                     <TouchableOpacity
                       style={styles.torchLightBtn}
                       onPress={() => {
-                        console.log(flash);
-                        if (!flash) {
-                          setFlash(Camera.Constants.FlashMode.torch);
+                        if (!torch) {
+                          setTorch(true);
                         } else {
-                          setFlash(Camera.Constants.FlashMode.off);
+                          setTorch(false);
                         }
                       }}
                     >
-                      <FontAwesomeIcon
-                        icon={faLightbulb}
-                        color={flash ? "#e5de00" : "#d3d3d3"}
-                        size={22}
-                      />
+                      <Icon
+                        name="bulb"
+                        color={torch ? "#e5de00" : "#d3d3d3"}
+                        size={27}
+                      ></Icon>
                     </TouchableOpacity>
-                  </Camera>
+                  </CameraView>
                 )}
               </PinchGestureHandler>
             ) : stkCode == null ? (
@@ -643,11 +635,11 @@ const StockTakeScreen = ({ route, navigation }) => {
                       ]}
                     >
                       <View style={{ padding: 10 }}>
-                        <FontAwesomeIcon
-                          icon={faMagnifyingGlass}
+                        <Icon2
+                          name="magnifying-glass"
                           color={"#d3d3d3"}
                           size={12}
-                        />
+                        ></Icon2>
                       </View>
                       <TextInput
                         placeholder={"search"}
@@ -675,12 +667,12 @@ const StockTakeScreen = ({ route, navigation }) => {
                       >
                         Search
                       </Text>
-                      <FontAwesomeIcon
-                        icon={faMagnifyingGlass}
+                      <Icon2
+                        name="magnifying-glass"
                         color={"#fff"}
                         size={15}
                         style={{ marginTop: -2 }}
-                      />
+                      ></Icon2>
                     </TouchableOpacity>
                   </View>
                   {empty ? (
@@ -789,12 +781,9 @@ const styles = StyleSheet.create({
     elevation: 3,
   },
   textInput: {
-    // backgroundColor: "#fff",
-    // paddingHorizontal: 20,
     paddingRight: 10,
     paddingVertical: 10,
     flex: 1,
-    // borderRadius: 10,
   },
   textInput2: {
     backgroundColor: "#fff",
