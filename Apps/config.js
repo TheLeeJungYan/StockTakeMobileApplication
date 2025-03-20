@@ -1,1 +1,1 @@
-export const BASE_URL = "http://192.168.122.72:8080/api/v1";
+export const BASE_URL = "https://stocktake.ierp2u.com/api/v1";

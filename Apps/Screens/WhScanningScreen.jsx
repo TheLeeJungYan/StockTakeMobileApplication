@@ -12,12 +12,11 @@ import {
   ActivityIndicator,
 } from "react-native";
 import Svg, { Circle, Defs, Mask, Rect, G, Line } from "react-native-svg";
-import { CameraView, useCameraPermissions } from "expo-camera";
+import { CameraView, useCameraPermissions, CameraType } from "expo-camera";
 import * as MediaLibrary from "expo-media-library";
 import Icon from "react-native-vector-icons/Ionicons";
 import Icon2 from "react-native-vector-icons/FontAwesome6";
 import { getStatusBarHeight } from "react-native-status-bar-height";
-import { BarCodeScanner } from "expo-barcode-scanner";
 import { useFonts } from "expo-font";
 import axios from "axios";
 import { BASE_URL, height } from "../config";
@@ -42,7 +41,7 @@ const WhScanningScreen = ({ navigation }) => {
   const isFocused = useIsFocused();
   const { width: screenWidth, height: screenHeight } = Dimensions.get("window");
   const leftOfErrorBox = (screenWidth - 300) / 2;
-
+  const cameraRef = useRef(null);
   const loadingBoxHeight = 60;
   const loadingBoxWidth = 60;
 
@@ -149,7 +148,12 @@ const WhScanningScreen = ({ navigation }) => {
         <Text style={{ textAlign: "center" }}>
           We need your permission to show the camera
         </Text>
-        <Button onPress={requestPermission} title="grant permission" />
+        <TouchableOpacity
+          onPress={requestPermission}
+          style={styles.permissionBtn}
+        >
+          <Text style={styles.permissionTxt}>Grant Permission</Text>
+        </TouchableOpacity>
       </View>
     );
   }
@@ -191,6 +195,7 @@ const WhScanningScreen = ({ navigation }) => {
         {isFocused && !scanned ? (
           <PinchGestureHandler onGestureEvent={pinch}>
             <CameraView
+              ref={cameraRef}
               style={styles.camera}
               ratio={"16:9"}
               barcodeScannerSettings={{
@@ -313,6 +318,7 @@ const styles = StyleSheet.create({
     color: "#DC143c",
   },
   torchLightBtn: {
+    display: "none",
     borderRadius: 30,
     width: 60,
     height: 60,
@@ -323,6 +329,20 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     elevation: 2,
+  },
+  permissionBtn: {
+    marginTop: 10,
+    paddingHorizontal: 20,
+    paddingBottom: 10,
+    paddingTop: 8,
+    backgroundColor: "#000",
+    borderRadius: 10,
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  permissionTxt: {
+    color: "#fff",
   },
 });
 export default WhScanningScreen;

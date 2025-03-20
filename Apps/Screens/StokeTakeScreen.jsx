@@ -18,21 +18,11 @@ import {
 import LottieView from "lottie-react-native";
 import { useFonts } from "expo-font";
 import { getStatusBarHeight } from "react-native-status-bar-height";
-import { initialWindowMetrics } from "react-native-safe-area-context";
-import { FontAwesomeIcon } from "@fortawesome/react-native-fontawesome";
-import { faChevronLeft } from "@fortawesome/free-solid-svg-icons/faChevronLeft";
-import { faXmark } from "@fortawesome/free-solid-svg-icons/faXmark";
-import { faQrcode } from "@fortawesome/free-solid-svg-icons/faQrcode";
-import { faMagnifyingGlass } from "@fortawesome/free-solid-svg-icons/faMagnifyingGlass";
-import { faFile } from "@fortawesome/free-solid-svg-icons/faFile";
-import { faLightbulb } from "@fortawesome/free-solid-svg-icons/faLightbulb";
-import { faWarehouse } from "@fortawesome/free-solid-svg-icons/faWarehouse";
-import { faLayerGroup } from "@fortawesome/free-solid-svg-icons/faLayerGroup";
+
 import { CameraView, useCameraPermissions } from "expo-camera";
 import Icon2 from "react-native-vector-icons/FontAwesome6";
 import Icon from "react-native-vector-icons/Ionicons";
-import * as MediaLibrary from "expo-media-library";
-import { faTriangleExclamation } from "@fortawesome/free-solid-svg-icons/faTriangleExclamation";
+
 import { BASE_URL } from "../config";
 import { useIsFocused } from "@react-navigation/native";
 import {
@@ -40,7 +30,7 @@ import {
   PinchGestureHandler,
 } from "react-native-gesture-handler";
 import axios from "axios";
-import { BarCodeScanner } from "expo-barcode-scanner";
+
 import { AuthContext } from "../context/AuthContext";
 import Animated, {
   useSharedValue,
@@ -188,7 +178,8 @@ const StockTakeScreen = ({ route, navigation }) => {
   const barCodeScanned = ({ boundingBox, data }) => {
     if (!scanned) {
       setScanned(true);
-      const { origin, size } = boundingBox;
+      // const { origin, size } = boundingBox;
+      console.log(boundingBox);
       fetchData(data, 0);
       setScreen("D");
     }

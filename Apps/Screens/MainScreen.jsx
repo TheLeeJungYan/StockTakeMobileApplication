@@ -17,6 +17,7 @@ import Icon from "react-native-vector-icons/Ionicons";
 const MainScreen = ({ children }) => {
   const { userDetails, logout } = useContext(AuthContext);
   const userDt = JSON.parse(userDetails);
+  console.log(userDt);
   // console.log(userDt.name);
   const [loaded] = useFonts({
     poppinsBold: require("../../assets/fonts/Poppins-Bold.ttf"),
@@ -38,10 +39,12 @@ const MainScreen = ({ children }) => {
       style={{ backgroundColor: "white" }}
     >
       <View style={styles.header}>
-        <Image
-          source={require("../../assets/Images/avatar.jpg")}
-          style={styles.avatar}
-        />
+        <View style={styles.avatarCont}>
+          <Image
+            source={require("../../assets/Images/avatar.png")}
+            style={styles.avatar}
+          />
+        </View>
         <View style={styles.headerSubCont}>
           <Text style={styles.greeting}>Hello !</Text>
           <Text style={styles.name}>{userDt.name}</Text>
@@ -78,11 +81,15 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: 10,
   },
-
+  avatarCont: {
+    width: 50,
+    height: 50,
+    backgroundColor: "#f5f4f4",
+    borderRadius: 15,
+  },
   avatar: {
     width: 50,
     height: 50,
-    borderRadius: 20,
     objectFit: "contain",
   },
   headerSubCont: {
@@ -136,9 +143,9 @@ const styles = StyleSheet.create({
   },
 
   btn2: {
-    backgroundColor: "#0099FA",
+    backgroundColor: "#336cdd",
     width: "90%",
-    borderRadius: 40,
+    borderRadius: 20,
     padding: 15,
     display: "flex",
     alignItems: "center",

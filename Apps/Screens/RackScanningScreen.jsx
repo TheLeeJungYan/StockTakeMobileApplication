@@ -19,7 +19,6 @@ import Icon2 from "react-native-vector-icons/FontAwesome6";
 import { CameraView, useCameraPermissions } from "expo-camera";
 import * as MediaLibrary from "expo-media-library";
 import { getStatusBarHeight } from "react-native-status-bar-height";
-import { BarCodeScanner } from "expo-barcode-scanner";
 import { useFonts } from "expo-font";
 import axios from "axios";
 import { BASE_URL } from "../config";
